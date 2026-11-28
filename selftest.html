@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  HearAlert self-test
+  Confirms the exported WebAssembly model gives the same scores as Edge Impulse Studio.
+
+  How to use:
+    1. In Edge Impulse Studio → Live classification (or Model testing), open a test sample
+       and click "Copy to clipboard" next to Raw features.
+    2. Paste the values below and press Classify.
+    3. Compare the scores with the Studio's result for the same sample/window.
+  A match shows the deployed artefact is the same model that was evaluated in the Studio.
+-->
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HearAlert — model self-test</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; color: #1d2433; }
+    h1 { color: #24365f; font-size: 1.4rem; }
+    textarea { width: 100%; height: 140px; font-family: ui-monospace, monospace; font-size: 0.8rem; }
+    button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: #24365f; color: #fff; margin-top: 8px; }
+    table { border-collapse: collapse; margin-top: 16px; width: 100%; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dfe3ea; }
+    .muted { color: #5d6575; font-size: 0.9rem; }
+    .warn { color: #a8322d; }
+  </style>
+</head>
+<body>
+  <h1>HearAlert — model self-test</h1>
+  <p class="muted" id="info">Loading model…</p>
+  <label for="raw">Raw features (comma-separated, copied from Edge Impulse Studio):</label>
+  <textarea id="raw" placeholder="e.g. -12, -8, 3, 41, ..."></textarea>
+  <button id="go" disabled>Classify</button>
+  <div id="out"></div>
+
+  <script src="edge-impulse-standalone.js"></script>
+  <script src="run-impulse.js"></script>
+  <script>
+    'use strict';
+    const clf = new EdgeImpulseClassifier();
+    let expected = 0;
+
+    clf.init().then(() => {
+      const p = clf.getProperties();
+      expected = Number(p.input_features_count);
+      document.getElementById('info').textContent =
+        `Model ready: ${p.frequency} Hz, expects ${expected} raw values per window.`;
+      document.getElementById('go').disabled = false;
+    }).catch((e) => {
+      document.getElementById('info').innerHTML = `<span class="warn">${e.message}</span>`;
+    });
+
+    document.getElementById('go').onclick = () => {
+      const out = document.getElementById('out');
+      const values = document.getElementById('raw').value
+        .split(/[\s,]+/).filter(Boolean).map(Number);
+      if (values.some(Number.isNaN)) {
+        out.innerHTML = '<p class="warn">Some values are not numbers.</p>';
+        return;
+      }
+      if (values.length !== expected) {
+        out.innerHTML = `<p class="warn">Got ${values.length} values; the model expects ${expected}.</p>`;
+        return;
+      }
+      const t0 = performance.now();
+      const res = clf.classify(values);
+      const ms = (performance.now() - t0).toFixed(1);
+      out.innerHTML =
+        `<table><thead><tr><th>Class</th><th>Score</th></tr></thead><tbody>` +
+        res.results.map((r) => `<tr><td>${r.label}</td><td>${r.value.toFixed(5)}</td></tr>`).join('') +
+        `</tbody></table><p class="muted">DSP + inference: ${ms} ms in this browser.</p>`;
+    };
+  </script>
+</body>
+</html>
